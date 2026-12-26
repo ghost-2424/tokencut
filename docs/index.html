@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TokenCut — Compresor de contexto y prompts para IA en Rust</title>
+  <meta name="description" content="TokenCut es un compresor open source de contexto y prompts para IA, escrito en Rust puro y sin dependencias. Reduce entre 30% y 60% de los tokens sin perder código ni datos clave." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230071E3'/%3E%3Cstop offset='1' stop-color='%230284C7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M16 2 29 11 16 30 3 11Z' fill='url(%23g)'/%3E%3Cpath d='M3 11h26M16 2l-5 9 5 19 5-19Z' fill='none' stroke='white' stroke-width='1.4' stroke-opacity='.8'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg-white: #FFFFFF;
+      --bg-alabaster: #F5F5F7;
+      --bg-dark: #14161A;
+      --border-light: rgba(0, 0, 0, 0.08);
+      --border-subtle: rgba(0, 0, 0, 0.05);
+      --border-dark: rgba(255, 255, 255, 0.10);
+      --text-primary: #1D1D1F;
+      --text-secondary: #6E6E73;
+      --text-muted: #86868B;
+      --text-dark-primary: #F5F5F7;
+      --text-dark-secondary: #A1A1AA;
+      --accent: #0071E3;
+      --accent-hover: #0077ED;
+      --accent-cyan: #0284C7;
+      --accent-soft: rgba(0, 113, 227, 0.09);
+      --green: #10B981;
+      --radius-xl: 24px;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-pill: 980px;
+      --shadow-window: 0 24px 64px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+      --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.04);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --max-w: 1120px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    body { font-family: var(--font-sans); color: var(--text-primary); background: var(--bg-white); line-height: 1.5; overflow-x: hidden; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; }
+    img, svg { max-width: 100%; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .container { width: 100%; max-width: var(--max-w); margin: 0 auto; padding: 0 24px; }
+
+    /* Navbar */
+    .navbar {
+      position: sticky; top: 0; z-index: 100; height: 56px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--border-light);
+    }
+    .nav-inner { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; letter-spacing: -0.02em; }
+    .brand svg { width: 24px; height: 24px; display: block; }
+    .nav-links { display: flex; align-items: center; gap: 28px; font-size: 14px; color: var(--text-secondary); }
+    .nav-links a { transition: color 0.18s ease; }
+    .nav-links a:hover { color: var(--text-primary); }
+    .nav-cta {
+      display: inline-flex; align-items: center; padding: 7px 16px; border-radius: var(--radius-pill);
+      background: var(--text-primary); color: #FFFFFF !important; font-size: 13px; font-weight: 500;
+    }
+    .nav-cta:hover { opacity: 0.88; }
+    .menu-toggle {
+      display: none; align-items: center; justify-content: center; width: 38px; height: 38px;
+      border: 1px solid var(--border-light); border-radius: 10px; background: rgba(255, 255, 255, 0.9); color: var(--text-primary);
+    }
+    .mobile-menu {
+      position: absolute; top: 56px; left: 0; right: 0;
+      background: #FFFFFF;
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-light);
+      padding: 12px 24px 20px; display: flex; flex-direction: column; gap: 4px;
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.08);
+      opacity: 0; transform: translateY(-10px); pointer-events: none; visibility: hidden;
+      transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s;
+    }
+    .mobile-menu.open { opacity: 1; transform: translateY(0); pointer-events: auto; visibility: visible; }
+    .mobile-menu a { font-size: 16px; font-weight: 500; color: var(--text-primary); padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
+    .mobile-menu a:last-child { border-bottom: none; }
+
+    .band-white { background: var(--bg-white); }
+    .band-alabaster { background: var(--bg-alabaster); }
+
+    /* Hero */
+    .hero { padding: 84px 0 96px; text-align: center; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: var(--radius-pill);
+      background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 22px;
+    }
+    .eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-cyan); }
+    .hero h1 {
+      max-width: 860px; margin: 0 auto 20px; font-size: clamp(40px, 6.4vw, 76px); font-weight: 700;
+      line-height: 1.04; letter-spacing: -0.038em;
+    }
+    .hero-accent {
+      background: linear-gradient(120deg, #0071E3 0%, #0284C7 60%, #06B6D4 100%);
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
+    }
+    .hero-sub { max-width: 660px; margin: 0 auto 34px; font-size: clamp(17px, 2.2vw, 21px); line-height: 1.5; color: var(--text-secondary); letter-spacing: -0.01em; }
+    .hero-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; margin-bottom: 60px; }
+    .btn-primary, .btn-secondary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 26px;
+      border-radius: var(--radius-pill); font-size: 15px; font-weight: 500; border: none;
+      transition: background 0.18s ease, transform 0.18s ease;
+    }
+    .btn-primary { background: var(--accent); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .btn-secondary { background: var(--bg-alabaster); color: var(--accent); border: 1px solid var(--border-light); }
+    .btn-secondary:hover { background: #EBEBF0; transform: translateY(-1px); }
+
+    /* macOS window */
+    .mac-window {
+      width: 100%; max-width: 1000px; margin: 0 auto; background: var(--bg-dark); border-radius: 20px;
+      border: 1px solid rgba(0, 0, 0, 0.16); box-shadow: var(--shadow-window); overflow: hidden; text-align: left; color: var(--text-dark-primary);
+    }
+    .mac-titlebar { height: 44px; padding: 0 18px; background: #1B1E24; border-bottom: 1px solid var(--border-dark); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .mac-dots { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .mac-dot { width: 12px; height: 12px; border-radius: 50%; }
+    .mac-dot.red { background: #FF5F56; }
+    .mac-dot.yellow { background: #FFBD2E; }
+    .mac-dot.green { background: #27C93F; }
+    .mac-title { font-family: var(--font-mono); font-size: 12px; color: var(--text-dark-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .mac-badge {
+      font-family: var(--font-mono); font-size: 11px; padding: 3px 9px; border-radius: var(--radius-pill);
+      background: rgba(16, 185, 129, 0.14); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.25); white-space: nowrap;
+    }
+
+    .preview-grid { display: grid; grid-template-columns: 1fr 1fr; }
+    .preview-pane { min-width: 0; }
+    .preview-pane + .preview-pane { border-left: 1px solid var(--border-dark); }
+    .pane-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 20px; font-size: 12px; color: var(--text-dark-secondary); border-bottom: 1px solid var(--border-dark); background: #171A1F; }
+    .pane-head strong { color: var(--text-dark-primary); font-weight: 600; font-size: 13px; }
+    .pane-count { font-family: var(--font-mono); white-space: nowrap; }
+    .preview-code { padding: 18px 20px 22px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.75; white-space: pre; overflow-x: auto; color: #D4D4D8; }
+    .c-dim { color: #6B7280; }
+    .c-fill { color: #F87171; text-decoration: line-through; text-decoration-color: rgba(248, 113, 113, 0.6); }
+    .c-rep { color: #34D399; }
+    .c-key { color: #7DD3FC; }
+    .c-warn { color: #FBBF24; }
+    .c-err { color: #F87171; }
+    .preview-foot {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 28px;
+      padding: 14px 20px; border-top: 1px solid var(--border-dark); background: #171A1F; font-size: 13px; color: var(--text-dark-secondary);
+    }
+    .preview-foot b { color: var(--text-dark-primary); font-weight: 600; }
+    .save-pill { font-family: var(--font-mono); font-weight: 700; color: #34D399; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.28); padding: 4px 12px; border-radius: var(--radius-pill); }
+
+    /* Sections */
+    .section { padding: 96px 0; }
+    .section-head { max-width: 700px; margin: 0 auto 52px; text-align: center; }
+    .section-kicker { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-cyan); margin-bottom: 10px; }
+    .section-head h2 { font-size: clamp(30px, 4.2vw, 46px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 14px; }
+    .section-head p { font-size: 18px; color: var(--text-secondary); }
+
+    /* Bento */
+    .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; }
+    .bento-card {
+      background: #FFFFFF; border: 1px solid var(--border-light); border-radius: var(--radius-xl); padding: 32px;
+      box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .bento-card:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.07); }
+    .bento-card.wide { grid-column: span 3; }
+    .bento-card.third { grid-column: span 2; }
+    .bento-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); margin-bottom: 6px; }
+    .bento-icon svg { width: 22px; height: 22px; }
+    .bento-card h3 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+    .bento-card p { color: var(--text-secondary); font-size: 15.5px; }
+    .big-number { font-size: clamp(44px, 6vw, 64px); font-weight: 700; letter-spacing: -0.04em; line-height: 1; background: linear-gradient(120deg, #0071E3, #0284C7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .bars { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+    .bar-row { display: grid; grid-template-columns: 92px 1fr 56px; align-items: center; gap: 12px; font-size: 13px; color: var(--text-secondary); }
+    .bar-track { height: 10px; border-radius: 999px; background: #ECECF0; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0071E3, #0284C7); }
+    .bar-row span:last-child { font-variant-numeric: tabular-nums; text-align: right; color: var(--text-primary); font-weight: 600; }
+    .levels { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+    .level-chip { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--bg-alabaster); font-size: 14px; }
+    .level-chip b { font-weight: 600; }
+    .level-chip span { color: var(--text-secondary); }
+    .code-mini { font-family: var(--font-mono); font-size: 12.5px; background: #14161A; color: #D4D4D8; border-radius: 12px; padding: 14px 16px; overflow-x: auto; margin-top: 6px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .speed-note { font-family: var(--font-mono); font-size: 13px; color: var(--accent-cyan); }
+
+    /* Playground */
+    .pg-window { max-width: 1060px; }
+    .pg-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border-dark); background: #171A1F; }
+    .seg { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-dark); }
+    .seg button {
+      border: none; background: transparent; color: var(--text-dark-secondary); font-size: 13px; font-weight: 500;
+      padding: 7px 13px; border-radius: 9px; transition: background 0.15s ease, color 0.15s ease;
+    }
+    .seg button:hover { color: #FFFFFF; }
+    .seg button[aria-pressed="true"] { background: #FFFFFF; color: #1D1D1F; }
+    .seg.levels-seg button[aria-pressed="true"] { background: var(--accent); color: #FFFFFF; }
+    .toolbar-label { font-size: 12px; color: var(--text-dark-secondary); margin-right: 4px; }
+    .toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border-dark); border-bottom: 1px solid var(--border-dark); }
+    .metric { background: #14161A; padding: 18px 20px; min-width: 0; }
+    .metric .label { font-size: 12px; color: var(--text-dark-secondary); margin-bottom: 6px; }
+    .metric .value { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: #FFFFFF; white-space: nowrap; }
+    .metric .sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .metric .value.saved { color: #34D399; }
+    .metric .value.money { color: #7DD3FC; }
+
+    .editors { display: grid; grid-template-columns: 1fr 1fr; }
+    .editor-pane { min-width: 0; display: flex; flex-direction: column; }
+    .editor-pane + .editor-pane { border-left: 1px solid var(--border-dark); }
+    .editor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; border-bottom: 1px solid var(--border-dark); background: #171A1F; font-size: 13px; }
+    .editor-head strong { font-weight: 600; }
+    .editor-head .meta { font-family: var(--font-mono); font-size: 12px; color: var(--text-dark-secondary); }
+    textarea#inputText, pre#outputText {
+      width: 100%; min-height: 380px; max-height: 520px; border: none; resize: vertical; outline: none;
+      background: #101216; color: #E4E4E7; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7;
+      padding: 16px 18px; white-space: pre; overflow: auto; tab-size: 2;
+    }
+    pre#outputText { margin: 0; flex: 1; }
+    textarea#inputText:focus { box-shadow: inset 0 0 0 2px rgba(0, 113, 227, 0.55); }
+    .copy-btn {
+      border: 1px solid var(--border-dark); background: rgba(255, 255, 255, 0.06); color: #E4E4E7; font-size: 12px; font-weight: 500;
+      padding: 5px 12px; border-radius: var(--radius-pill); transition: background 0.15s ease;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .copy-btn.done { color: #34D399; border-color: rgba(16, 185, 129, 0.4); }
+    .pg-note { padding: 12px 18px; font-size: 12px; color: var(--text-dark-secondary); border-top: 1px solid var(--border-dark); background: #171A1F; }
+
+    /* Install */
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .step { background: #FFFFFF; border: 1px solid var(--border-light); border-radius: var(--radius-xl); padding: 28px; box-shadow: var(--shadow-card); min-width: 0; }
+    .step-num { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 12px; }
+    .step h3 { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .step p { color: var(--text-secondary); font-size: 15px; margin-bottom: 18px; }
+    .cmd { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #14161A; color: #E4E4E7; border-radius: 12px; padding: 12px 12px 12px 16px; }
+    .cmd code { font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+    .cmd .copy-btn { flex-shrink: 0; }
+    .install-foot { text-align: center; margin-top: 36px; color: var(--text-secondary); font-size: 15px; }
+    .install-foot a { color: var(--accent); }
+
+    /* Footer */
+    footer { background: var(--bg-white); border-top: 1px solid var(--border-light); padding: 36px 0; color: var(--text-secondary); font-size: 13px; }
+    .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .footer-links a:hover { color: var(--text-primary); }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .bento-card.third { grid-column: span 3; }
+      .steps { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 820px) {
+      .nav-links { display: none; }
+      .menu-toggle { display: inline-flex; }
+      .preview-grid, .editors { grid-template-columns: 1fr; }
+      .preview-pane + .preview-pane, .editor-pane + .editor-pane { border-left: none; border-top: 1px solid var(--border-dark); }
+      .section { padding: 76px 0; }
+    }
+    @media (max-width: 640px) {
+      .container { padding: 0 18px; }
+      .hero { padding: 60px 0 68px; }
+      .bento { grid-template-columns: 1fr; }
+      .bento-card.wide, .bento-card.third { grid-column: span 1; }
+      .bento-card { padding: 26px 22px; }
+      .hero-actions .btn-primary, .hero-actions .btn-secondary { width: 100%; max-width: 320px; }
+      .mac-titlebar { padding: 0 14px; }
+      .metric { padding: 14px 16px; }
+      .metric .value { font-size: 24px; }
+      textarea#inputText, pre#outputText { min-height: 300px; }
+      .pg-toolbar { padding: 12px; }
+      .seg { width: 100%; }
+      .seg button { flex: 1 1 auto; padding: 8px 10px; }
+      .bar-row { grid-template-columns: 80px 1fr 50px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="#inicio" aria-label="TokenCut, inicio">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <defs><linearGradient id="prismNav" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0071E3"/><stop offset="1" stop-color="#0284C7"/></linearGradient></defs>
+          <path d="M16 2 29 11 16 30 3 11Z" fill="url(#prismNav)"/>
+          <path d="M3 11h26M16 2l-5 9 5 19 5-19Z" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity=".85"/>
+        </svg>
+        <span>TokenCut</span>
+      </a>
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="#caracteristicas">Características</a>
+        <a href="#playground">Compresor</a>
+        <a href="#instalacion">Instalación</a>
+        <a class="nav-cta" href="https://github.com/ghost-2424/tokencut">GitHub</a>
+      </nav>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobileMenu">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M2 5h14M2 9h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <nav class="mobile-menu" id="mobileMenu" aria-label="Navegación móvil">
+      <a href="#caracteristicas">Características</a>
+      <a href="#playground">Compresor</a>
+      <a href="#instalacion">Instalación</a>
+      <a href="https://github.com/ghost-2424/tokencut">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero band-white" id="inicio">
+      <div class="container">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> Open source · Rust puro · Licencia MIT</div>
+        <h1>Menos tokens.<br /><span class="hero-accent">Misma inteligencia.</span></h1>
+        <p class="hero-sub">TokenCut comprime prompts, logs y documentos antes de enviarlos a tu modelo de IA. Quita el relleno y las repeticiones, conserva el código y los datos clave, y baja tu factura.</p>
+        <div class="hero-actions">
+          <a class="btn-primary" href="#playground">Probar el compresor</a>
+          <a class="btn-secondary" href="https://github.com/ghost-2424/tokencut">Ver en GitHub</a>
+        </div>
+
+        <div class="mac-window" aria-label="Vista previa de antes y después">
+          <div class="mac-titlebar">
+            <div class="mac-dots"><span class="mac-dot red"></span><span class="mac-dot yellow"></span><span class="mac-dot green"></span></div>
+            <div class="mac-title">tokencut compress contexto.txt --level balanced</div>
+            <div class="mac-badge" id="heroBadge">-48% tokens</div>
+          </div>
+          <div class="preview-grid">
+            <div class="preview-pane">
+              <div class="pane-head"><strong>Antes</strong><span class="pane-count" id="heroBefore">— tokens</span></div>
+              <pre class="preview-code" id="heroBeforeCode"></pre>
+            </div>
+            <div class="preview-pane">
+              <div class="pane-head"><strong>Después</strong><span class="pane-count" id="heroAfter">— tokens</span></div>
+              <pre class="preview-code" id="heroAfterCode"></pre>
+            </div>
+          </div>
+          <div class="preview-foot">
+            <span class="save-pill" id="heroSaved">-48% tokens</span>
+            <span>Nivel <b>Equilibrado</b></span>
+            <span>Bloques de código <b>intactos</b></span>
+            <span>Tiempo <b>&lt; 1 ms</b></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento -->
+    <section class="section band-alabaster" id="caracteristicas">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Características</div>
+          <h2>Comprime más. Pierde menos.</h2>
+          <p>Un compresor pequeño, rápido y predecible, pensado para quienes están empezando con IA y para equipos que envían miles de prompts al día.</p>
+        </div>
+        <div class="bento">
+          <article class="bento-card wide">
+            <div class="bento-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 18V9m5 9V5m5 13v-6m5 6V8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+            <div class="big-number">30–60%</div>
+            <h3>Ahorro real de 30–60%</h3>
+            <p>En logs con líneas repetidas y prompts llenos de relleno, TokenCut recorta una gran parte de los tokens. Menos tokens significa respuestas más rápidas y menos costo.</p>
+            <div class="bars" id="bentoBars"></div>
+          </article>
+          <article class="bento-card wide">
+            <div class="bento-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></div>
+            <h3>Velocidad nativa en Rust</h3>
+            <p>Se compila a un binario nativo muy ligero. Comprime archivos grandes de contexto en milisegundos, sin intérpretes ni tiempos de arranque.</p>
+            <div class="code-mini"><span class="c-dim">$</span> tokencut compress examples/logs_servidor.txt --level balanced --stats
+<span class="c-rep" id="speedLine">TokenCut [Equilibrado]: listo</span></div>
+            <div class="speed-note">100% local: tu texto nunca sale de tu equipo.</div>
+          </article>
+          <article class="bento-card third">
+            <div class="bento-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V6l-7-3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3>Preserva código y datos clave</h3>
+            <p>Los bloques de código, los identificadores, las URLs, las cifras y los errores se mantienen tal cual.</p>
+          </article>
+          <article class="bento-card third">
+            <div class="bento-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+            <h3>3 niveles de compresión</h3>
+            <p>Elige cuánto quieres recortar según lo delicado que sea tu texto.</p>
+            <div class="levels">
+              <div class="level-chip"><b>Suave</b><span>Limpieza básica</span></div>
+              <div class="level-chip"><b>Equilibrado</b><span>Relleno y repeticiones</span></div>
+              <div class="level-chip"><b>Agresivo</b><span>También cortesías</span></div>
+            </div>
+          </article>
+          <article class="bento-card third">
+            <div class="bento-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4m-2-10-4 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3>Cero dependencias externas</h3>
+            <p>Solo usa la biblioteca estándar de Rust. Nada que descargar aparte, nada que actualizar y una cadena de suministro mínima.</p>
+            <div class="code-mini">[dependencies]
+<span class="c-dim"># Cero dependencias externas</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Playground -->
+    <section class="section band-white" id="playground">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Demo en vivo</div>
+          <h2>Comprime tu contexto ahora</h2>
+          <p>Elige un ejemplo o pega tu propio texto, cambia el nivel y mira cómo bajan los tokens y el costo al instante. Todo se calcula en tu navegador.</p>
+        </div>
+
+        <div class="mac-window pg-window">
+          <div class="mac-titlebar">
+            <div class="mac-dots"><span class="mac-dot red"></span><span class="mac-dot yellow"></span><span class="mac-dot green"></span></div>
+            <div class="mac-title">TokenCut — Compresor de contexto</div>
+            <div class="mac-badge" id="pgBadge">-0% tokens</div>
+          </div>
+          <div class="pg-toolbar">
+            <div class="toolbar-group">
+              <span class="toolbar-label">Ejemplo</span>
+              <div class="seg" id="presetGroup" role="group" aria-label="Ejemplos">
+                <button type="button" class="preset" data-preset="logs" aria-pressed="true">Logs de Servidor</button>
+                <button type="button" class="preset" data-preset="prompt" aria-pressed="false">Prompt con Relleno</button>
+                <button type="button" class="preset" data-preset="docs" aria-pressed="false">Documentación Markdown</button>
+              </div>
+            </div>
+            <div class="toolbar-group">
+              <span class="toolbar-label">Nivel</span>
+              <div class="seg levels-seg" id="levelGroup" role="group" aria-label="Nivel de compresión">
+                <button type="button" class="level" data-level="light" aria-pressed="false">Suave</button>
+                <button type="button" class="level" data-level="balanced" aria-pressed="true">Equilibrado</button>
+                <button type="button" class="level" data-level="aggressive" aria-pressed="false">Agresivo</button>
+              </div>
+            </div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="label">Tokens antes</div><div class="value" id="mBefore">0</div><div class="sub" id="mBeforeSub">texto original</div></div>
+            <div class="metric"><div class="label">Tokens después</div><div class="value" id="mAfter">0</div><div class="sub" id="mAfterSub">texto comprimido</div></div>
+            <div class="metric"><div class="label">Ahorro</div><div class="value saved" id="mSaved">-0%</div><div class="sub" id="mSavedSub">0 tokens menos</div></div>
+            <div class="metric"><div class="label">Ahorro mensual estimado</div><div class="value money" id="mMoney">$0.00</div><div class="sub">GPT-4o · 100 000 usos al mes</div></div>
+          </div>
+          <div class="editors">
+            <div class="editor-pane">
+              <div class="editor-head"><strong>Entrada</strong><span class="meta" id="inputMeta">0 caracteres</span></div>
+              <textarea id="inputText" spellcheck="false" aria-label="Texto de entrada"></textarea>
+            </div>
+            <div class="editor-pane">
+              <div class="editor-head"><strong>Salida comprimida</strong><button type="button" class="copy-btn" id="copyOutput">Copiar</button></div>
+              <pre id="outputText" aria-label="Texto comprimido"></pre>
+            </div>
+          </div>
+          <div class="pg-note">Estimación heurística de tokens (similar a los tokenizadores BPE). Precio de referencia: GPT-4o a $2.50 por millón de tokens de entrada. El mismo motor que usa la herramienta en Rust.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install -->
+    <section class="section band-alabaster" id="instalacion">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Instalación</div>
+          <h2>Listo en tres pasos</h2>
+          <p>Solo necesitas Rust instalado. Si aún no lo tienes, descárgalo desde rustup.rs.</p>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <div class="step-num">01</div>
+            <h3>Clona</h3>
+            <p>Descarga el código desde GitHub y entra en la carpeta.</p>
+            <div class="cmd"><code>git clone https://github.com/ghost-2424/tokencut.git
+cd tokencut</code><button type="button" class="copy-btn" data-copy="git clone https://github.com/ghost-2424/tokencut.git
+cd tokencut">Copiar</button></div>
+          </div>
+          <div class="step">
+            <div class="step-num">02</div>
+            <h3>Compila en Rust</h3>
+            <p>Compila la versión optimizada y ejecuta las pruebas.</p>
+            <div class="cmd"><code>cargo build --release
+cargo test</code><button type="button" class="copy-btn" data-copy="cargo build --release
+cargo test">Copiar</button></div>
+          </div>
+          <div class="step">
+            <div class="step-num">03</div>
+            <h3>Comprime al instante</h3>
+            <p>Comprime cualquier archivo y mira el ahorro.</p>
+            <div class="cmd"><code>./target/release/tokencut compress examples/logs_servidor.txt --level balanced --stats</code><button type="button" class="copy-btn" data-copy="./target/release/tokencut compress examples/logs_servidor.txt --level balanced --stats">Copiar</button></div>
+          </div>
+        </div>
+        <p class="install-foot">¿Quieres aprender más? Lee la <a href="https://github.com/ghost-2424/tokencut#readme">guía completa en el README</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>TokenCut · Código abierto bajo licencia MIT · © 2026 TokenCut Contributors</div>
+      <div class="footer-links">
+        <a href="https://github.com/ghost-2424/tokencut">Repositorio</a>
+        <a href="https://ghost-2424.github.io/tokencut/">Web</a>
+        <a href="https://github.com/ghost-2424/tokencut/blob/main/LICENSE">Licencia MIT</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+
+// ===== Motor TokenCut (port fiel de src/compressor.rs y src/tokens.rs) =====
+const PHRASES = {"FILLER_REMOVE":["como modelo de lenguaje de ia,","como modelo de lenguaje,","como una ia,","como ia,","es importante destacar que","es importante mencionar que","es importante señalar que","es importante tener en cuenta que","es importante notar que","cabe destacar que","cabe mencionar que","cabe señalar que","vale la pena mencionar que","vale la pena destacar que","hay que tener en cuenta que","ten en cuenta que","tenga en cuenta que","no está de más decir que","dicho sea de paso,","como ya sabes,","como sabes,","como todos sabemos,","obviamente,","básicamente,","en realidad,","la verdad es que","sinceramente,","por supuesto,","sin lugar a dudas,","en pocas palabras,","dicho de otro modo,","en otras palabras,","por así decirlo,","digamos que","pues bien,","bueno,","as an ai language model,","as a language model,","as an ai,","it is important to note that","it's important to note that","it is worth noting that","it's worth noting that","it should be noted that","please note that","please be aware that","please keep in mind that","keep in mind that","needless to say,","as you know,","as we all know,","as mentioned before,","as mentioned above,","obviously,","basically,","actually,","in fact,","to be honest,","honestly,","of course,","certainly,","in other words,","that being said,","with that said,","at the end of the day,","for what it's worth,","i hope this helps.","hope this helps!","hope this helps."],"FILLER_REPLACE":[["debido al hecho de que","porque"],["por el hecho de que","porque"],["a pesar del hecho de que","aunque"],["con el fin de","para"],["con el objetivo de","para"],["con la finalidad de","para"],["a fin de","para"],["en el caso de que","si"],["en caso de que","si"],["en el momento en que","cuando"],["en la mayoría de los casos","normalmente"],["en la actualidad","hoy"],["hoy en día","hoy"],["en este momento","ahora"],["en un futuro cercano","pronto"],["tiene la capacidad de","puede"],["tienen la capacidad de","pueden"],["es capaz de","puede"],["son capaces de","pueden"],["lleva a cabo","realiza"],["llevar a cabo","realizar"],["da comienzo a","inicia"],["hace uso de","usa"],["hacer uso de","usar"],["un gran número de","muchos"],["una gran cantidad de","muchos"],["la mayor parte de","casi todo"],["con respecto a","sobre"],["en relación con","sobre"],["por medio de","mediante"],["a través de","mediante"],["de manera rápida","rápido"],["de forma rápida","rápido"],["de manera sencilla","fácil"],["de forma sencilla","fácil"],["due to the fact that","because"],["owing to the fact that","because"],["in spite of the fact that","although"],["despite the fact that","although"],["in order to","to"],["in the event that","if"],["at this point in time","now"],["at the present time","now"],["in the near future","soon"],["for the purpose of","for"],["with regard to","about"],["with respect to","about"],["in regard to","about"],["a large number of","many"],["a great deal of","much"],["the majority of","most"],["has the ability to","can"],["have the ability to","can"],["is able to","can"],["are able to","can"],["in a timely manner","promptly"],["on a regular basis","regularly"],["prior to","before"],["subsequent to","after"],["in the process of","while"],["take into consideration","consider"],["make use of","use"],["makes use of","uses"]],"AGGRESSIVE_REMOVE":["por favor,","por favor","porfa,","¿podrías","podrías","¿puedes","hola,","hola!","¡hola!","please,","please","kindly","thank you.","thanks!","i would like you to","i'd like you to","i want you to","i need you to","could you please","can you please","would you please","could you","can you","would you","hello,","hi,"]};
+const FILLER_REMOVE = PHRASES.FILLER_REMOVE;
+const FILLER_REPLACE = PHRASES.FILLER_REPLACE;
+const AGGRESSIVE_REMOVE = PHRASES.AGGRESSIVE_REMOVE;
+
+const isDigit = (c) => c >= "0" && c <= "9";
+const isAlnum = (c) => /[\p{L}\p{N}]/u.test(c);
+const isWord = (c) => isAlnum(c) || c === "_";
+const isWordChar = (c) => (isAlnum(c) && !isDigit(c)) || c === "_";
+const isSpace = (c) => /\s/.test(c);
+const chars = (s) => Array.from(s);
+
+function estimateTokens(text) {
+  const cs = chars(text);
+  const n = cs.length;
+  let i = 0, tokens = 0;
+  while (i < n) {
+    const c = cs[i];
+    if (c === "\n") { tokens += 1; i += 1; }
+    else if (isSpace(c)) {
+      const start = i;
+      while (i < n && isSpace(cs[i]) && cs[i] !== "\n") i += 1;
+      const run = i - start;
+      if (run >= 4) tokens += Math.floor(run / 4);
+    } else if (isDigit(c)) {
+      const start = i;
+      while (i < n && isDigit(cs[i])) i += 1;
+      tokens += Math.ceil((i - start) / 3);
+    } else if (isWordChar(c)) {
+      const start = i;
+      while (i < n && isWordChar(cs[i]) && !isDigit(cs[i])) i += 1;
+      const len = i - start;
+      tokens += len <= 6 ? 1 : 1 + Math.ceil((len - 6) / 5);
+    } else { tokens += 1; i += 1; }
+  }
+  return tokens;
+}
+
+function savingsPercent(before, after) {
+  if (before === 0 || after >= before) return 0;
+  return (before - after) * 100 / before;
+}
+
+function collapseSpaces(s) {
+  let out = "", prev = false;
+  for (const c of chars(s)) {
+    if (c === " " || c === "\t") { if (!prev) out += " "; prev = true; }
+    else { out += c; prev = false; }
+  }
+  return out;
+}
+function leadingWs(s) {
+  const m = s.match(/^[ \t]*/);
+  return m ? m[0] : "";
+}
+function trimEndWs(s) { return s.replace(/\s+$/u, ""); }
+function trimStartWs(s) { return s.replace(/^\s+/u, ""); }
+function trimWs(s) { return s.replace(/^\s+|\s+$/gu, ""); }
+
+function tidySpaces(line) {
+  const indent = leadingWs(line);
+  const rest = line.slice(indent.length);
+  const s = indent + trimEndWs(collapseSpaces(rest));
+  const cs = chars(s);
+  let out = "";
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i];
+    if (c === " " && i + 1 < cs.length && [",", ".", ";", ":", "!", "?"].includes(cs[i + 1])) {
+      const prevOk = i > 0 && !isSpace(cs[i - 1]);
+      const nextOk = i + 2 >= cs.length || isSpace(cs[i + 2]);
+      if (prevOk && nextOk) continue;
+    }
+    out += c;
+  }
+  return trimEndWs(out);
+}
+
+const isFence = (line) => { const t = trimStartWs(line); return t.startsWith("\`\`\`") || t.startsWith("~~~"); };
+
+function isDecorative(line) {
+  const t = trimWs(line);
+  const cs = chars(t);
+  if (cs.length < 3) return false;
+  const dec = new Set(["=", "-", "*", "_", "~", "#", "+", ".", "─", "━", "═", "—", "–", "•", "·", "/", "\\", "<", ">", "!"]);
+  if (!cs.every((c) => dec.has(c) || c === " ")) return false;
+  const distinct = cs.filter((c) => c !== " ");
+  return distinct.length >= 3 && distinct.some((c) => ![".", "/", "\\"].includes(c));
+}
+function isTableSeparator(line) {
+  const t = trimWs(line);
+  return t.includes("|") && chars(t).every((c) => ["|", "-", ":", " "].includes(c));
+}
+
+function stripTimestamp(line) {
+  const t = trimStartWs(line);
+  const bracketed = t.startsWith("[");
+  const s = bracketed ? t.slice(1) : t;
+  const b = chars(s);
+  const isD = (i) => i < b.length && isDigit(b[i]);
+  const date = b.length >= 10 && isD(0) && isD(1) && isD(2) && isD(3) && (b[4] === "-" || b[4] === "/") && isD(5) && isD(6) && (b[7] === "-" || b[7] === "/") && isD(8) && isD(9);
+  let p = 0;
+  if (date) { p = 10; if (p < b.length && (b[p] === " " || b[p] === "T")) p += 1; }
+  const time = p + 8 <= b.length && isD(p) && isD(p + 1) && b[p + 2] === ":" && isD(p + 3) && isD(p + 4) && b[p + 5] === ":" && isD(p + 6) && isD(p + 7);
+  let end = 0;
+  if (time) {
+    p += 8;
+    if (p < b.length && (b[p] === "." || b[p] === ",")) { p += 1; while (p < b.length && isDigit(b[p])) p += 1; }
+    if (p < b.length && b[p] === "Z") p += 1;
+    if (bracketed && p < b.length && b[p] === "]") p += 1;
+    end = p;
+  } else if (date) {
+    end = p;
+    if (bracketed && end < b.length && b[end] === "]") end += 1;
+  }
+  if (end === 0) return t;
+  return trimStartWs(b.slice(end).join(""));
+}
+const normalizeKey = (line) => collapseSpaces(trimWs(stripTimestamp(line))).toLowerCase();
+
+function isCommentLine(line) {
+  const t = trimStartWs(line), e = trimEndWs(t);
+  return t.startsWith("//") || (t.startsWith("/*") && e.endsWith("*/")) || (t.startsWith("<!--") && e.endsWith("-->"));
+}
+function stripPrefix(s, p) { return s.startsWith(p) ? s.slice(p.length) : s; }
+function stripSuffix(s, p) { return s.endsWith(p) ? s.slice(0, s.length - p.length) : s; }
+function commentBody(line) {
+  let t = trimWs(line);
+  t = stripPrefix(t, "//"); t = stripPrefix(t, "/*"); t = stripSuffix(t, "*/"); t = stripPrefix(t, "<!--"); t = stripSuffix(t, "-->");
+  return trimWs(t);
+}
+function isRedundantComment(line) {
+  if (!isCommentLine(line)) return false;
+  const body = commentBody(line);
+  if (body === "" || isDecorative(body) || chars(body).every((c) => !isAlnum(c))) return true;
+  const lower = body.toLowerCase();
+  const TAGS = ["todo", "fixme", "note", "nota", "warning", "aviso", "safety", "copyright", "license", "licencia", "spdx", "http"];
+  if (TAGS.some((t) => lower.includes(t))) return false;
+  const REDUNDANT = ["import", "imports", "importa", "define", "declare", "declara", "create", "crea", "initialize", "inicializa",
+    "set ", "establece", "return", "devuelve", "retorna", "loop", "bucle", "increment", "incrementa", "check if",
+    "comprueba si", "verifica si", "end of", "fin de", "start of", "inicio de", "function", "función", "variable",
+    "helper", "main", "constructor", "getter", "setter", "aquí", "here", "this ", "esto ", "este "];
+  const words = lower.split(/\s+/u).filter(Boolean).length;
+  return words <= 12 && REDUNDANT.some((r) => lower.startsWith(r) || lower.includes(" " + r + " "));
+}
+
+function protectSpans(line) {
+  const cs = chars(line);
+  let out = ""; const saved = []; let i = 0;
+  while (i < cs.length) {
+    const rest = cs.slice(i).join("");
+    if (cs[i] === "\`") {
+      const close = cs.indexOf("\`", i + 1);
+      if (close !== -1) {
+        saved.push(cs.slice(i, close + 1).join(""));
+        out += "\uE000" + (saved.length - 1) + "\uE001";
+        i = close + 1; continue;
+      }
+    }
+    if (rest.startsWith("http://") || rest.startsWith("https://") || rest.startsWith("www.")) {
+      let j = i;
+      while (j < cs.length && !isSpace(cs[j])) j += 1;
+      saved.push(cs.slice(i, j).join(""));
+      out += "\uE000" + (saved.length - 1) + "\uE001";
+      i = j; continue;
+    }
+    out += cs[i]; i += 1;
+  }
+  return [out, saved];
+}
+function restoreSpans(line, saved) {
+  let out = line;
+  saved.forEach((s, i) => { out = out.split("\uE000" + i + "\uE001").join(s); });
+  return out;
+}
+
+function findPhrase(lower, needle, from) {
+  let start = from;
+  while (true) {
+    const at = lower.indexOf(needle, start);
+    if (at === -1) return null;
+    const beforeCh = at > 0 ? Array.from(lower.slice(0, at)).pop() : undefined;
+    const beforeOk = beforeCh === undefined || !isWord(beforeCh);
+    const after = at + needle.length;
+    const ncs = chars(needle);
+    const needleEndsWord = ncs.length > 0 && isWord(ncs[ncs.length - 1]);
+    const afterCh = chars(lower.slice(after))[0];
+    const afterOk = !needleEndsWord || afterCh === undefined || !isWord(afterCh);
+    if (beforeOk && afterOk) return at;
+    start = at + Math.max(needle.length, 1);
+    if (start >= lower.length) break;
+  }
+  return null;
+}
+
+function capitalizeFirst(s) {
+  const indent = leadingWs(s);
+  const rest = s.slice(indent.length);
+  const cs = chars(rest);
+  if (cs.length && cs[0].toLowerCase() === cs[0] && cs[0].toUpperCase() !== cs[0]) return indent + cs[0].toUpperCase() + cs.slice(1).join("");
+  return s;
+}
+const isLower = (c) => c.toLowerCase() === c && c.toUpperCase() !== c;
+const isUpper = (c) => c.toUpperCase() === c && c.toLowerCase() !== c;
+
+function contentStart(text) {
+  let i = leadingWs(text).length;
+  let rest = text.slice(i);
+  for (const bullet of ["- ", "* ", "+ ", "> "]) {
+    if (rest.startsWith(bullet)) { i += bullet.length; break; }
+  }
+  rest = text.slice(i);
+  const m = rest.match(/^[0-9]+/);
+  if (m) {
+    const digits = m[0].length;
+    const after = rest.slice(digits);
+    if (after.startsWith(". ") || after.startsWith(") ")) i += digits + 2;
+  }
+  return i;
+}
+function atSentenceStart(text, at) {
+  const before = trimEndWs(text.slice(0, at));
+  if (before.length <= contentStart(text)) return true;
+  return before.endsWith(".") || before.endsWith("!") || before.endsWith("?") || before.endsWith(":");
+}
+function capitalizeAt(text, at) {
+  let idx = at;
+  while (idx < text.length && text[idx] === " ") idx += 1;
+  const cs = chars(text.slice(idx));
+  if (cs.length && isLower(cs[0])) return text.slice(0, idx) + cs[0].toUpperCase() + cs.slice(1).join("");
+  return text;
+}
+const trimStartSpaces = (s) => s.replace(/^ +/, "");
+
+function applyPhrases(line, level) {
+  if (level === "light") return line;
+  if (trimStartWs(line).startsWith("|")) return line;
+  const [protectedLine, saved] = protectSpans(line);
+  let text = protectedLine;
+  const capitalizePositions = [];
+
+  for (const phrase of FILLER_REMOVE) {
+    while (true) {
+      const lower = text.toLowerCase();
+      const at = findPhrase(lower, phrase, 0);
+      if (at === null) break;
+      let end = at + phrase.length;
+      if (text.slice(end).startsWith(",")) end += 1;
+      const sentenceStart = atSentenceStart(text, at);
+      text = text.slice(0, at) + trimStartSpaces(text.slice(end));
+      if (sentenceStart) capitalizePositions.push(at);
+    }
+  }
+  for (const [long, short] of FILLER_REPLACE) {
+    while (true) {
+      const lower = text.toLowerCase();
+      const at = findPhrase(lower, long, 0);
+      if (at === null) break;
+      const end = at + long.length;
+      const first = chars(text.slice(at))[0];
+      const startsUpper = first !== undefined && isUpper(first);
+      const replacement = startsUpper ? capitalizeFirst(short) : short;
+      text = text.slice(0, at) + replacement + text.slice(end);
+    }
+  }
+  if (level === "aggressive") {
+    for (const phrase of AGGRESSIVE_REMOVE) {
+      while (true) {
+        const lower = text.toLowerCase();
+        const at = findPhrase(lower, phrase, 0);
+        if (at === null) break;
+        let end = at + phrase.length;
+        if (text.slice(end).startsWith(",")) end += 1;
+        const sentenceStart = atSentenceStart(text, at);
+        text = text.slice(0, at) + trimStartSpaces(text.slice(end));
+        if (sentenceStart) capitalizePositions.push(at);
+      }
+    }
+    text = text.split(" ?").join("?").split("¿?").join("?").split("¿ ").join("");
+    if (trimStartWs(text).startsWith("¿") && !text.includes("?")) text = text.replace("¿", "");
+  }
+
+  let cleaned = tidySpaces(text);
+  let cs = contentStart(cleaned);
+  let body = cleaned.slice(cs).replace(/^[ ,]+/, "");
+  cleaned = cleaned.slice(0, cs) + body;
+
+  if (capitalizePositions.length) {
+    cs = contentStart(cleaned);
+    cleaned = capitalizeAt(cleaned, cs);
+    const arr = chars(cleaned);
+    let out = "";
+    for (let i = 0; i < arr.length; i++) {
+      const c = arr[i];
+      if (isLower(c) && i >= 2 && arr[i - 1] === " " && [".", "!", "?"].includes(arr[i - 2])) out += c.toUpperCase();
+      else out += c;
+    }
+    cleaned = out;
+  }
+  return restoreSpans(cleaned, saved);
+}
+
+function markLines(input) {
+  const out = []; let inCode = false;
+  const norm = input.split("\r\n").join("\n").split("\r").join("\n");
+  for (const raw of norm.split("\n")) {
+    if (isFence(raw)) { out.push({ text: trimEndWs(raw), code: true, fence: true }); inCode = !inCode; continue; }
+    out.push({ text: inCode ? trimEndWs(raw) : raw, code: inCode, fence: false });
+  }
+  // Rust's split('\n') on a string ending in '\n' yields a trailing empty element; JS does too.
+  return out;
+}
+const isBlank = (l) => !l.code && trimWs(l.text) === "";
+const clone = (l) => ({ text: l.text, code: l.code, fence: l.fence });
+
+function dedupeConsecutive(lines) {
+  const out = []; let i = 0;
+  while (i < lines.length) {
+    const cur = lines[i];
+    if (cur.code || trimWs(cur.text) === "") { out.push(cur); i += 1; continue; }
+    const key = normalizeKey(cur.text);
+    let j = i + 1;
+    while (j < lines.length && !lines[j].code && trimWs(lines[j].text) !== "" && normalizeKey(lines[j].text) === key) j += 1;
+    const count = j - i;
+    if (count > 1 && key !== "") { const l = clone(cur); l.text = trimEndWs(cur.text) + " [×" + count + " repetido]"; out.push(l); }
+    else out.push(cur);
+    i = j;
+  }
+  return out;
+}
+
+function dedupeParagraphs(lines) {
+  const paragraphs = []; let current = [];
+  for (const l of lines) {
+    if (isBlank(l)) {
+      if (current.length) { paragraphs.push(current); current = []; }
+      paragraphs.push([l]);
+    } else current.push(l);
+  }
+  if (current.length) paragraphs.push(current);
+  const keyOf = (p) => {
+    if (p.every(isBlank) || p.some((l) => l.code)) return null;
+    const k = p.map((l) => normalizeKey(l.text)).join("\n");
+    return chars(k).length < 40 ? null : k;
+  };
+  const counts = new Map();
+  for (const p of paragraphs) { const k = keyOf(p); if (k !== null) counts.set(k, (counts.get(k) || 0) + 1); }
+  const seen = new Set(); const out = [];
+  for (let p of paragraphs) {
+    const k = keyOf(p);
+    if (k !== null) {
+      const total = counts.get(k) || 1;
+      if (total > 1) {
+        if (seen.has(k)) {
+          while (out.length && isBlank(out[out.length - 1])) out.pop();
+          out.push({ text: "", code: false, fence: false });
+          continue;
+        }
+        seen.add(k);
+        p = p.map(clone);
+        const last = p[p.length - 1];
+        last.text = trimEndWs(last.text) + " [×" + total + " repetido]";
+        out.push(...p);
+        continue;
+      }
+    }
+    out.push(...p);
+  }
+  return out;
+}
+
+const joinLines = (lines) => { let s = lines.map((l) => l.text).join("\n"); if (s !== "") s += "\n"; return s; };
+
+function signalScore(line, index, total) {
+  const t = trimWs(line.text);
+  if (t === "") return line.code ? 6.0 : -5.0;
+  let score = 1.0;
+  if (line.code) score += 4.0;
+  if (t.startsWith("#")) score += 3.0;
+  if (t.includes("http://") || t.includes("https://")) score += 2.0;
+  if (chars(t).some(isDigit)) score += 1.5;
+  const upper = t.toUpperCase();
+  if (["ERROR", "WARN", "FATAL", "CRITICAL", "IMPORTANTE", "IMPORTANT", "DEBE", "MUST", "NUNCA", "NEVER", "SIEMPRE", "ALWAYS"].some((k) => upper.includes(k))) score += 3.0;
+  if (t.includes("_") || t.includes("::") || t.includes("()")) score += 1.0;
+  const first = chars(t)[0];
+  if (t.startsWith("- ") || t.startsWith("* ") || (isDigit(first) && t.includes(". "))) score += 0.5;
+  if (index === 0 || index + 1 === total) score += 2.5;
+  if (t.includes("[×")) score += 1.0;
+  const toks = Math.max(estimateTokens(t), 1);
+  return score + (score / toks) * 2.0;
+}
+
+function trimToBudget(lines, max) {
+  const total = lines.length;
+  const scored = lines.map((l, i) => [i, signalScore(l, i, total)]);
+  scored.sort((a, b) => (a[1] - b[1]) || (b[0] - a[0]));
+  const keep = new Array(total).fill(true);
+  let oi = 0;
+  while (true) {
+    const current = lines.filter((_, i) => keep[i]);
+    if (estimateTokens(joinLines(current)) <= max) break;
+    if (oi < scored.length) { keep[scored[oi][0]] = false; oi += 1; } else break;
+  }
+  const out = []; let removedAny = false; let inCode = false; let fenceText = "\`\`\`";
+  lines.forEach((l, i) => {
+    if (!keep[i]) { removedAny = true; if (l.fence) inCode = !inCode; return; }
+    if (removedAny && !l.code && out.length && !isBlank(l)) out.push({ text: "[…]", code: false, fence: false });
+    removedAny = false;
+    if (l.fence) { inCode = !inCode; fenceText = chars(trimWs(l.text)).slice(0, 3).join(""); }
+    out.push(l);
+  });
+  if (inCode) out.push({ text: fenceText, code: true, fence: true });
+  while (estimateTokens(joinLines(out)) > max && out.some((l) => l.text === "[…]")) {
+    for (let k = out.length - 1; k >= 0; k--) if (out[k].text === "[…]") { out.splice(k, 1); break; }
+  }
+  return out;
+}
+
+function compress(input, level, maxTokens) {
+  const tokensBefore = estimateTokens(input);
+  let lines = markLines(input);
+  for (const l of lines) {
+    if (l.code) continue;
+    l.text = trimEndWs(l.text);
+    if (isTableSeparator(l.text)) continue;
+    if (isDecorative(l.text)) { l.text = ""; continue; }
+    if (level !== "light" && !trimStartWs(l.text).startsWith("|")) l.text = tidySpaces(l.text);
+  }
+  if (level !== "light") {
+    lines = lines.filter((l) => l.code || !isRedundantComment(l.text));
+    for (const l of lines) if (!l.code) l.text = applyPhrases(l.text, level);
+  }
+  lines = dedupeConsecutive(lines);
+  if (level !== "light") lines = dedupeParagraphs(lines);
+  const maxBlank = level === "aggressive" ? 0 : 1;
+  const compact = []; let blanks = 0;
+  for (const l of lines) {
+    if (isBlank(l)) { blanks += 1; if (blanks <= maxBlank && compact.length) compact.push(l); }
+    else { blanks = 0; compact.push(l); }
+  }
+  while (compact.length && isBlank(compact[compact.length - 1])) compact.pop();
+  let result = compact; let budgetApplied = false;
+  if (maxTokens !== null && maxTokens !== undefined) {
+    if (estimateTokens(joinLines(compact)) > maxTokens) { result = trimToBudget(compact, maxTokens); budgetApplied = true; }
+  }
+  const output = joinLines(result);
+  return { output, tokensBefore, tokensAfter: estimateTokens(output), budgetApplied };
+}
+
+
+  // ===== Datos de ejemplo =====
+  const PRESETS = {"logs":"================================================================\n  SERVIDOR api-prod-03  ·  REGISTRO NOCTURNO  ·  2026-12-26\n================================================================\n\n\n2026-12-26 03:00:00 INFO  server started: api-prod-03 listening on 0.0.0.0:8080 (pid 18422)\n2026-12-26 03:00:03 INFO  loaded configuration from /etc/api/config.yaml (env=production, log_level=debug)\n2026-12-26 03:00:06 INFO  health check ok: /healthz responded 200 in 3ms   \n2026-12-26 03:00:09 INFO  health check ok: /healthz responded 200 in 3ms   \n2026-12-26 03:00:12 INFO  health check ok: /healthz responded 200 in 3ms   \n2026-12-26 03:00:15 INFO  health check ok: /healthz responded 200 in 3ms   \n2026-12-26 03:00:18 INFO  health check ok: /healthz responded 200 in 3ms   \n2026-12-26 03:00:21 INFO  health check ok: /healthz responded 200 in 3ms   \n2026-12-26 03:00:24 WARN  connection pool at 82% capacity (41/50 connections in use)\n2026-12-26 03:00:27 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:00:30 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:00:33 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:00:36 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:00:39 INFO  GET /api/v1/products/4821 200 cache=MISS latency=88ms\n2026-12-26 03:00:42 ERROR database timeout after 5000ms while executing query on table orders (attempt 1/3)\n2026-12-26 03:00:45 INFO  retrying database connection to db-primary.internal:5432\n2026-12-26 03:00:48 INFO  retrying database connection to db-primary.internal:5432\n2026-12-26 03:00:51 INFO  retrying database connection to db-primary.internal:5432\n2026-12-26 03:00:54 ERROR database timeout after 5000ms while executing query on table orders (attempt 2/3)\n2026-12-26 03:00:57 INFO  database connection restored in 812ms\n2026-12-26 03:01:00 INFO  POST /api/v1/orders 201 order_id=NM-004821 total=73.40 USD\n\n----------------------------------------------------------------\n\n2026-12-26 03:01:03 DEBUG worker heartbeat received from queue-worker-1\n2026-12-26 03:01:06 DEBUG worker heartbeat received from queue-worker-2\n2026-12-26 03:01:09 DEBUG worker heartbeat received from queue-worker-3\n2026-12-26 03:01:12 DEBUG worker heartbeat received from queue-worker-1\n2026-12-26 03:01:15 DEBUG worker heartbeat received from queue-worker-2\n2026-12-26 03:01:18 INFO  POST /api/v1/checkout 201 payment=stripe latency=142ms\n2026-12-26 03:01:21 INFO  POST /api/v1/checkout 201 payment=stripe latency=142ms\n2026-12-26 03:01:24 INFO  POST /api/v1/checkout 201 payment=stripe latency=142ms\n2026-12-26 03:01:27 WARN  payment webhook signature verification failed for event evt_1QxYz (ignored)\n2026-12-26 03:01:30 INFO  user 9182 updated shipping address for order NM-004790\n2026-12-26 03:01:33 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:01:36 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:01:39 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:01:42 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:01:45 INFO  health check ok: /healthz responded 200 in 3ms\n\n****************************************************************\n\n2026-12-26 03:01:48 INFO  cache eviction: removed 120 expired keys from redis\n2026-12-26 03:01:51 INFO  cache eviction: removed 120 expired keys from redis\n2026-12-26 03:01:54 INFO  cache eviction: removed 120 expired keys from redis\n2026-12-26 03:01:57 ERROR upstream service inventory-svc returned 503 Service Unavailable\n2026-12-26 03:02:00 WARN  circuit breaker for inventory-svc is OPEN, serving stale cache\n2026-12-26 03:02:03 WARN  circuit breaker for inventory-svc is OPEN, serving stale cache\n2026-12-26 03:02:06 WARN  circuit breaker for inventory-svc is OPEN, serving stale cache\n2026-12-26 03:02:09 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:02:12 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:02:15 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:02:18 INFO  GET /api/v1/products 200 cache=HIT\n2026-12-26 03:02:21 INFO  circuit breaker for inventory-svc moved to HALF_OPEN\n2026-12-26 03:02:24 INFO  circuit breaker for inventory-svc moved to CLOSED\n2026-12-26 03:02:27 INFO  GET /api/v1/inventory/4821 200 latency=31ms\n2026-12-26 03:02:30 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:02:33 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:02:36 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:02:39 INFO  health check ok: /healthz responded 200 in 3ms\n2026-12-26 03:02:42 INFO  scheduled job daily-report finished in 4.2s\n================================================================\n","prompt":"# Instrucciones para el asistente de soporte\n\n================================================================\n\nHola, espero que estés muy bien. Básicamente, me gustaría que me ayudaras con una tarea.\n\nEs importante destacar que eres un asistente de soporte técnico para la tienda en línea **NovaMarket**. Cabe mencionar que tu objetivo principal es resolver dudas de clientes sobre pedidos, envíos y devoluciones.\n\nRecuerda siempre responder en español, con un tono profesional y claro, y nunca inventes datos que no aparezcan en el contexto proporcionado.\n\n----------------------------------------------------------------\n\n## Contexto de la tienda\n\nComo ya sabes, en la actualidad NovaMarket realiza envíos a todo el país. It is important to note that the standard delivery time is 3 to 5 business days, and due to the fact that remote areas take longer, some orders arrive in up to 8 business days.\n\nCon el fin de evitar confusiones, ten en cuenta que los pedidos superiores a $50 USD tienen envío gratis. In order to request a refund, the customer must contact support within 30 days of delivery.\n\nRecuerda siempre responder en español, con un tono profesional y claro, y nunca inventes datos que no aparezcan en el contexto proporcionado.\n\n## Reglas de respuesta\n\n- Por favor, responde siempre con frases cortas y claras.\n- Es importante mencionar que nunca debes compartir datos internos del sistema.\n- Si el cliente pregunta por el estado de su pedido, pídele el número de pedido con el formato `NM-000000`.\n- Please note that you should include the link https://novamarket.example/ayuda/devoluciones when explaining returns.\n- Cabe destacar que, en el caso de que el cliente esté molesto, debes mostrar empatía antes de ofrecer una solución.\n\nRecuerda siempre responder en español, con un tono profesional y claro, y nunca inventes datos que no aparezcan en el contexto proporcionado.\n\n## Ejemplo de código para consultar un pedido\n\n```python\n# import the requests library\nimport requests\n\ndef consultar_pedido(numero):\n    # create the url for the request\n    url = \"https://api.novamarket.example/pedidos/\" + numero\n    # send the request\n    respuesta = requests.get(url, timeout=5)\n    # return the json\n    return respuesta.json()\n```\n\n## Tabla de estados\n\n| Estado      | Significado                     |\n|-------------|---------------------------------|\n| pendiente   | El pedido aún no fue preparado  |\n| enviado     | El pedido salió del almacén     |\n| entregado   | El cliente recibió el pedido    |\n\n****************************************************************\n\n## Notas finales\n\nBasically, at the end of the day, the most important thing is that the customer feels heard. En pocas palabras, sé amable, preciso y breve.\n\nRecuerda siempre responder en español, con un tono profesional y claro, y nunca inventes datos que no aparezcan en el contexto proporcionado.\n\nMuchas gracias de antemano por tu ayuda.\n","docs":"# Guía de inicio rápido de NovaDocs\n\n================================================================\n\nBienvenido a NovaDocs. Es importante destacar que esta guía te explica cómo instalar, configurar y usar la herramienta en pocos minutos.\n\nCabe mencionar que NovaDocs funciona en Windows, macOS y Linux, y no necesita conexión a internet para trabajar con tus archivos locales.\n\nBásicamente, cabe destacar que la instalación es muy sencilla y rápida.\n\n## Instalación\n\nPlease note that you need Node.js 18 or newer before you continue. Puedes comprobar tu versión con el comando `node --version`.\n\n```bash\n# install the package\nnpm install -g novadocs\nnovadocs --version\n```\n\nIn order to create a new project, run the following command in your terminal:\n\n```bash\nnovadocs init mi-proyecto\ncd mi-proyecto\n```\n\n----------------------------------------------------------------\n\n## Configuración\n\nCon el fin de personalizar el comportamiento, edita el archivo `novadocs.config.json` en la raíz del proyecto.\n\n| Opción      | Valor por defecto | Descripción                          |\n|-------------|-------------------|--------------------------------------|\n| puerto      | 3000              | Puerto del servidor local            |\n| idioma      | es                | Idioma de la interfaz                |\n| tema        | claro             | Tema visual: claro u oscuro          |\n\nTen en cuenta que los cambios en la configuración se aplican después de reiniciar el servidor.\n\nRecuerda guardar tus cambios antes de cerrar el editor, porque los cambios sin guardar se pierden al salir.\n\n## Solución de problemas\n\n- Si el puerto 3000 está ocupado, usa `novadocs serve --puerto 3001`.\n- Due to the fact that some firewalls block local ports, check your firewall settings if the page does not load.\n- Consulta la documentación completa en https://novadocs.example/docs/problemas.\n\nRecuerda guardar tus cambios antes de cerrar el editor, porque los cambios sin guardar se pierden al salir.\n\n****************************************************************\n\nRecuerda guardar tus cambios antes de cerrar el editor, porque los cambios sin guardar se pierden al salir.\n\n## Preguntas frecuentes\n\nBasically, NovaDocs stores all your documents in the `docs/` folder. En la actualidad, el formato recomendado es Markdown.\n\nRecuerda guardar tus cambios antes de cerrar el editor, porque los cambios sin guardar se pierden al salir.\n\n¿Necesitas más ayuda? Visita https://novadocs.example/comunidad.\n"};
+
+  // ===== Utilidades de interfaz =====
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => n.toLocaleString("es-ES");
+  const fmtPct = (p) => p.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const GPT4O = 2.50;
+  const MONTHLY_USES = 100000;
+
+  let currentLevel = "balanced";
+  let currentPreset = "logs";
+
+  function update() {
+    const text = $("inputText").value;
+    const r = compress(text, currentLevel, null);
+    const pct = savingsPercent(r.tokensBefore, r.tokensAfter);
+    $("outputText").textContent = r.output;
+    $("mBefore").textContent = fmt(r.tokensBefore);
+    $("mAfter").textContent = fmt(r.tokensAfter);
+    $("mSaved").textContent = "-" + fmtPct(pct) + "%";
+    $("mSavedSub").textContent = fmt(Math.max(r.tokensBefore - r.tokensAfter, 0)) + " tokens menos";
+    const monthly = Math.max(r.tokensBefore - r.tokensAfter, 0) * GPT4O / 1e6 * MONTHLY_USES;
+    $("mMoney").textContent = "$" + monthly.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    $("pgBadge").textContent = "-" + Math.round(pct) + "% tokens";
+    $("inputMeta").textContent = fmt(Array.from(text).length) + " caracteres";
+    $("mBeforeSub").textContent = fmt(text === "" ? 0 : text.split("\n").length) + " líneas";
+    $("mAfterSub").textContent = fmt(r.output === "" ? 0 : r.output.replace(/\n$/, "").split("\n").length) + " líneas";
+  }
+
+  function setPreset(name) {
+    currentPreset = name;
+    $("inputText").value = PRESETS[name];
+    document.querySelectorAll(".preset").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === name)));
+    update();
+  }
+  function setLevel(level) {
+    currentLevel = level;
+    document.querySelectorAll(".level").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.level === level)));
+    update();
+  }
+
+  document.querySelectorAll(".preset").forEach((b) => b.addEventListener("click", () => setPreset(b.dataset.preset)));
+  document.querySelectorAll(".level").forEach((b) => b.addEventListener("click", () => setLevel(b.dataset.level)));
+  $("inputText").addEventListener("input", () => {
+    document.querySelectorAll(".preset").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    update();
+  });
+
+  async function copyText(text, btn) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    const prev = "Copiar";
+    btn.textContent = ok ? "Copiado" : "Selecciona y copia";
+    btn.classList.toggle("done", ok);
+    setTimeout(() => { btn.textContent = prev; btn.classList.remove("done"); }, 1600);
+  }
+  $("copyOutput").addEventListener("click", (e) => copyText($("outputText").textContent, e.currentTarget));
+  document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => copyText(b.dataset.copy, b)));
+
+  // Menú móvil
+  const menuToggle = $("menuToggle");
+  const mobileMenu = $("mobileMenu");
+  function setMenu(open) {
+    mobileMenu.classList.toggle("open", open);
+    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
+  }
+  menuToggle.addEventListener("click", () => setMenu(!mobileMenu.classList.contains("open")));
+  mobileMenu.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setMenu(false)));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+
+  // Vista previa del hero (calculada con el mismo motor)
+  (function heroPreview() {
+    const before = [
+      "========================================",
+      "Contexto del incidente — api-prod-03",
+      "========================================",
+      "",
+      "Es importante destacar que el servidor respondió correctamente durante la noche.",
+      "INFO health check ok",
+      "INFO health check ok",
+      "INFO health check ok",
+      "INFO health check ok",
+      "INFO health check ok",
+      "INFO health check ok",
+      "WARN connection pool at 82% capacity (41/50)",
+      "Cabe mencionar que hubo 2 errores de base de datos en orders.",
+      "ERROR database timeout after 5000ms on table orders",
+      "INFO retrying database connection",
+      "INFO retrying database connection",
+      "INFO retrying database connection",
+      "----------------------------------------",
+      "INFO POST /api/v1/orders 201 order_id=NM-004821 total=73.40 USD",
+      "INFO user 9182 updated shipping address for order NM-004790",
+      "INFO circuit breaker for inventory-svc moved to CLOSED",
+      "INFO scheduled job daily-report finished in 4.2s",
+      "WARN slow query 1.2s"
+    ].join("\n");
+    const r = compress(before, "balanced", null);
+    const pct = Math.round(savingsPercent(r.tokensBefore, r.tokensAfter));
+    $("heroBeforeCode").textContent = before;
+    $("heroAfterCode").textContent = r.output.replace(/\n$/, "");
+    $("heroBefore").textContent = fmt(r.tokensBefore) + " tokens";
+    $("heroAfter").textContent = fmt(r.tokensAfter) + " tokens";
+    $("heroBadge").textContent = "-" + pct + "% tokens";
+    $("heroSaved").textContent = "-" + pct + "% tokens";
+  })();
+
+  // Barras del bento con datos reales de los ejemplos
+  (function bentoBars() {
+    const items = [["Logs", "logs"], ["Prompt", "prompt"], ["Docs", "docs"]];
+    const wrap = $("bentoBars");
+    let logsLine = "";
+    for (const [label, key] of items) {
+      const r = compress(PRESETS[key], "balanced", null);
+      const pct = savingsPercent(r.tokensBefore, r.tokensAfter);
+      const row = document.createElement("div");
+      row.className = "bar-row";
+      row.innerHTML = "<span>" + label + "</span><div class=\"bar-track\"><div class=\"bar-fill\" style=\"width:" + Math.min(pct, 100).toFixed(1) + "%\"></div></div><span>-" + Math.round(pct) + "%</span>";
+      wrap.appendChild(row);
+      if (key === "logs") logsLine = "TokenCut [Equilibrado]: " + fmt(r.tokensBefore) + " -> " + fmt(r.tokensAfter) + " tokens (-" + fmtPct(pct) + "%)";
+    }
+    $("speedLine").textContent = logsLine;
+  })();
+
+  setPreset("logs");
+  </script>
+</body>
+</html>
